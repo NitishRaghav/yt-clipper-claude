@@ -1,0 +1,9 @@
+# secrets and runtime data: never commit these
+data/
+.venv/
+__pycache__/
+*.pyc
+.env
+client_secret*.json
+token.json
+.DS_Store

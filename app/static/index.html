@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clipper Dashboard</title>
+<style>
+:root{--bg:#fafafa;--card:#fff;--fg:#1a1a1a;--mut:#6b7280;--bd:#e5e7eb;--ac:#2563eb;--ok:#16a34a;--bad:#dc2626;--warn:#d97706}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#181b21;--fg:#e8e8e8;--mut:#9aa0aa;--bd:#2a2f38;--ac:#60a5fa;--ok:#4ade80;--bad:#f87171;--warn:#fbbf24}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 -apple-system,system-ui,sans-serif}
+main{max-width:1200px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:0}h2{font-size:15px;margin:24px 0 8px}
+header{display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input,select,button,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--bd);border-radius:6px;padding:6px 10px}
+input[type=text]{flex:1;min-width:240px}
+button{cursor:pointer}button.p{background:var(--ac);color:#fff;border-color:var(--ac)}button.d{color:var(--bad)}
+.tag{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;border:1px solid var(--bd);color:var(--mut)}
+.tag.ok{color:var(--ok)}.tag.bad{color:var(--bad)}.tag.warn{color:var(--warn)}.tag.run{color:var(--ac)}
+.bar{height:6px;background:var(--bd);border-radius:3px;overflow:hidden;min-width:120px}.bar i{display:block;height:100%;background:var(--ac)}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid var(--bd);vertical-align:top}th{color:var(--mut);font-weight:500;font-size:12px}
+.clips{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+video{width:100%;max-height:340px;background:#000;border-radius:6px}
+.mut{color:var(--mut)}.err{color:var(--bad);font-size:12px;word-break:break-word}
+textarea{width:100%;resize:vertical}pre{margin:0;font-size:12px;white-space:pre-wrap;color:var(--mut);max-height:200px;overflow:auto}
+@media(max-width:700px){.hide-s{display:none}}
+</style></head><body><main>
+<header><h1>YouTube Clipper</h1>
+<div class="row" id="top"></div></header>
+
+<h2>Add source</h2>
+<form class="card row" id="add">
+  <input type="text" id="url" placeholder="YouTube video or livestream URL" required>
+  <label><input type="checkbox" id="vert" checked> 9:16 Shorts crop</label>
+  <label>Max clips <input type="number" id="max" value="5" min="1" max="15" style="width:64px"></label>
+  <button class="p">Add</button>
+</form>
+
+<h2>Sources</h2>
+<div class="card" style="overflow-x:auto"><table><thead><tr><th>Video</th><th>Stage</th><th>Progress</th><th class="hide-s">Clips</th><th></th></tr></thead><tbody id="sources"></tbody></table></div>
+
+<h2>Clips <span class="mut" id="clipcount"></span></h2>
+<div class="clips" id="clips"></div>
+
+<h2>Settings</h2>
+<div class="card row" id="settings"></div>
+
+<h2>Activity log</h2>
+<div class="card"><pre id="logs"></pre></div>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const api=(m,u,b)=>fetch(u,{method:m,headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined}).then(r=>r.ok?r.json().catch(()=>({})):r.text().then(t=>{throw new Error(t)}));
+const cls=s=>({done:'ok',published:'ok',failed:'bad',rejected:'bad',pending_approval:'warn'}[s]||'run');
+let editing=false, last='';
+async function load(){
+  if(editing)return;
+  const d=await api('GET','/api/state');
+  const sig=JSON.stringify(d); if(sig===last)return; last=sig;
+  const S=d.settings;
+  $('#top').innerHTML=`
+    <span class="tag ${d.youtube_authorized?'ok':'bad'}">YouTube ${d.youtube_authorized?'connected':'not connected'}</span>
+    <span class="tag">Uploads today ${d.uploads_today}/${esc(S.daily_upload_limit)}</span>
+    <button onclick="api('POST','/api/pause/${d.paused?0:1}').then(load)">${d.paused?'▶ Resume worker':'⏸ Pause worker'}</button>`;
+  if(!d.youtube_authorized)$('#top').innerHTML+=`<span class="mut">${d.client_secret_present?'Run: .venv/bin/python -m app.youtube auth':'Put client_secret.json in data/ then run the auth command (see README)'}</span>`;
+  const cnt={};d.clips.forEach(c=>cnt[c.source_id]=(cnt[c.source_id]||0)+1);
+  $('#sources').innerHTML=d.sources.map(s=>`<tr>
+    <td><b>${esc(s.title||s.url)}</b><div class="mut" style="font-size:12px">${esc(s.kind)} · ${esc(s.url)}</div>${s.error?`<div class="err">${esc(s.error)}</div>`:''}</td>
+    <td><span class="tag ${cls(s.stage)}">${esc(s.stage)}</span></td>
+    <td><div class="bar"><i style="width:${Math.round(s.progress*100)}%"></i></div></td>
+    <td class="hide-s">${cnt[s.id]||0}</td>
+    <td class="row">${s.stage==='failed'?`<button onclick="act('POST','/api/sources/${s.id}/retry')">Retry</button>`:''}<button class="d" onclick="confirm('Remove source and unpublished clips?')&&act('DELETE','/api/sources/${s.id}')">✕</button></td></tr>`).join('')||'<tr><td colspan=5 class="mut">No sources yet.</td></tr>';
+  const title=Object.fromEntries(d.sources.map(s=>[s.id,s.title]));
+  $('#clipcount').textContent=`(${d.clips.length})`;
+  $('#clips').innerHTML=d.clips.map(c=>`<div class="card">
+    ${c.path?`<video controls preload="none" src="/media/clip/${c.id}#t=0.1"></video>`:'<div class="mut">cutting…</div>'}
+    <div class="row" style="justify-content:space-between;margin:6px 0"><span class="tag ${cls(c.status)}">${esc(c.status)}</span><span class="mut">${Math.round(c.end-c.start)}s</span></div>
+    <input type="text" style="width:100%" value="${esc(c.title)}" onfocus="editing=true" onblur="editing=false;edit(${c.id},{title:this.value})">
+    <textarea rows="3" onfocus="editing=true" onblur="editing=false;edit(${c.id},{description:this.value})">${esc(c.description)}</textarea>
+    <div class="mut" style="font-size:12px">${esc(c.reason)}</div>
+    ${c.error?`<div class="err">${esc(c.error)}</div>`:''}
+    <div class="row" style="margin-top:6px">
+      ${c.status==='pending_approval'?`<button class="p" onclick="act('POST','/api/clips/${c.id}/approve')">Approve & upload</button><button class="d" onclick="act('POST','/api/clips/${c.id}/reject')">Reject</button>`:''}
+      ${c.status==='failed'&&c.path?`<button onclick="act('POST','/api/clips/${c.id}/retry')">Retry upload</button>`:''}
+      ${c.video_id?`<a href="https://youtu.be/${esc(c.video_id)}" target="_blank">Open on YouTube ↗</a>`:''}
+    </div></div>`).join('')||'<div class="mut">No clips yet.</div>';
+  $('#settings').innerHTML=`
+    <label><input type="checkbox" ${S.auto_upload==='1'?'checked':''} onchange="set({auto_upload:this.checked})"> Auto-upload (skip approval)</label>
+    <label>Privacy <select onchange="set({privacy:this.value})">${['private','unlisted','public'].map(p=>`<option ${S.privacy===p?'selected':''}>${p}</option>`).join('')}</select></label>
+    <label>Daily limit <input type="number" min="1" style="width:64px" value="${esc(S.daily_upload_limit)}" onchange="set({daily_upload_limit:+this.value})"></label>
+    <label><input type="checkbox" ${S.credit_source==='1'?'checked':''} onchange="set({credit_source:this.checked})"> Credit source URL in description</label>
+    <label>Claude model <input type="text" style="min-width:140px" placeholder="default" value="${esc(S.claude_model)}" onchange="set({claude_model:this.value})"></label>`;
+  $('#logs').textContent=d.logs.map(l=>`${new Date(l.ts*1000).toLocaleTimeString()}  #${l.source_id??'-'}  ${l.msg}`).join('\n');
+}
+const act=(m,u)=>api(m,u).then(()=>{last='';load()}).catch(e=>alert(e.message));
+const edit=(id,b)=>api('PATCH','/api/clips/'+id,b).then(()=>{last=''});
+const set=b=>api('POST','/api/settings',b).then(()=>{last='';load()});
+$('#add').onsubmit=e=>{e.preventDefault();api('POST','/api/sources',{url:$('#url').value,vertical:$('#vert').checked,max_clips:+$('#max').value}).then(()=>{$('#url').value='';last='';load()})};
+load();setInterval(load,3000);
+</script></body></html>
