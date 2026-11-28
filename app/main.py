@@ -1,56 +1,74 @@
-import json, threading, time, datetime
+import threading, time
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
-from . import db, pipeline, youtube
+from . import db, pipeline, youtube, bridge, dispatcher, clipper_tools
 
 app = FastAPI(title="YouTube Clipper")
+app.include_router(bridge.router)
 STATIC = db.ROOT / "app" / "static"
 paused = {"v": False}
+RUNNING_STAGES = ("downloading", "transcribing", "analyzing", "cutting", "editing", "reviewing", "claude_running")
+uploads_today = clipper_tools.uploads_today
 
 
-def uploads_today():
-    start = datetime.datetime.now().replace(hour=0, minute=0, second=0).timestamp()
-    return db.one("SELECT COUNT(*) n FROM clips WHERE status='published' AND updated>=?", (start,))["n"]
+def recover():
+    """Re-queue work a restart interrupted."""
+    marks = ",".join("?" * len(RUNNING_STAGES))
+    db.run(f"UPDATE sources SET stage='queued' WHERE stage IN ({marks})", RUNNING_STAGES)
+    db.run("UPDATE clips SET status='approved' WHERE status='uploading'")
+
+
+def tick():
+    """One unit of work. Returns True if something ran."""
+    claude = db.setting("engine") == "claude"
+    src = db.one("SELECT * FROM sources WHERE stage='queued' ORDER BY id LIMIT 1")
+    if src:
+        (dispatcher.run_job if claude else pipeline.process)(src)
+        return True
+    if claude:
+        if dispatcher.uploads_pending():
+            dispatcher.run_uploads()
+            return True
+        return False
+    clip = db.one("SELECT id FROM clips WHERE status='approved' ORDER BY id LIMIT 1")
+    if clip and youtube.authorized() and uploads_today() < int(db.setting("daily_upload_limit")):
+        try:
+            clipper_tools.youtube_upload(clip["id"])
+        except clipper_tools.ToolError as e:
+            db.log(None, f"upload: {e}")
+        return True
+    return False
 
 
 def worker():
-    # recover jobs interrupted by a restart
-    db.run("UPDATE sources SET stage='queued' WHERE stage IN ('downloading','transcribing','analyzing','cutting')")
-    db.run("UPDATE clips SET status='approved' WHERE status='uploading'")
+    recover()
     while True:
         try:
-            if paused["v"]:
-                time.sleep(2); continue
-            src = db.one("SELECT * FROM sources WHERE stage='queued' ORDER BY id LIMIT 1")
-            if src:
-                pipeline.process(src); continue
-            clip = db.one("SELECT * FROM clips WHERE status='approved' ORDER BY id LIMIT 1")
-            if clip and youtube.authorized() and uploads_today() < int(db.setting("daily_upload_limit")):
-                db.update("clips", clip["id"], status="uploading")
-                try:
-                    vid = youtube.upload(clip["path"], clip["title"], clip["description"],
-                                         json.loads(clip["tags"] or "[]"), db.setting("privacy"))
-                    db.update("clips", clip["id"], status="published", video_id=vid, error=None)
-                    db.log(clip["source_id"], f"uploaded clip {clip['id']} -> {vid}")
-                except Exception as e:
-                    db.update("clips", clip["id"], status="failed", error=str(e)[:500])
+            if not paused["v"] and tick():
                 continue
         except Exception as e:
             print("worker error:", e)
         time.sleep(3)
 
 
-@app.on_event("startup")
-def start():
+@asynccontextmanager
+async def lifespan(_app):
     threading.Thread(target=worker, daemon=True).start()
+    yield
+
+
+app.router.lifespan_context = lifespan
 
 
 class NewSource(BaseModel):
     url: str
     vertical: bool = True
     max_clips: int = 5
+    rights_confirmed: bool = False
+    notes: str = ""
 
 
 class ClipEdit(BaseModel):
@@ -64,6 +82,7 @@ class Settings(BaseModel):
     privacy: str | None = None
     credit_source: bool | None = None
     claude_model: str | None = None
+    engine: str | None = None
 
 
 @app.get("/api/state")
@@ -77,15 +96,27 @@ def state():
         "client_secret_present": youtube.SECRETS.exists(),
         "uploads_today": uploads_today(),
         "paused": paused["v"],
+        "openshorts_available": dispatcher.openshorts_available(),
     }
 
 
 @app.post("/api/sources")
 def add_source(s: NewSource):
+    url = s.url.strip()
+    if not url.startswith(("https://", "http://")):
+        raise HTTPException(400, "URL must start with https://")
+    if not 1 <= s.max_clips <= 15:
+        raise HTTPException(400, "max_clips must be 1-15")
     now = time.time()
-    sid = db.run("INSERT INTO sources(url,vertical,max_clips,created,updated) VALUES(?,?,?,?,?)",
-                 (s.url.strip(), int(s.vertical), s.max_clips, now, now))
+    sid = db.run("INSERT INTO sources(url,vertical,max_clips,rights_confirmed,notes,created,updated)"
+                 " VALUES(?,?,?,?,?,?,?)",
+                 (url, int(s.vertical), s.max_clips, int(s.rights_confirmed), s.notes.strip()[:1000], now, now))
     return {"id": sid}
+
+
+@app.post("/api/sources/{sid}/rights/{on}")
+def set_rights(sid: int, on: int):
+    db.update("sources", sid, rights_confirmed=int(bool(on)))
 
 
 @app.post("/api/sources/{sid}/retry")
@@ -101,10 +132,21 @@ def del_source(sid: int):
 
 @app.post("/api/clips/{cid}/{action}")
 def clip_action(cid: int, action: str):
-    m = {"approve": "approved", "reject": "rejected", "retry": "approved"}
+    # action -> (allowed current statuses, new status). Published clips can never be re-queued.
+    m = {"approve": (("pending_approval", "rejected"), "approved"),
+         "reject": (("pending_approval", "approved", "failed"), "rejected"),
+         "retry": (("failed",), "approved")}
     if action not in m:
-        raise HTTPException(400)
-    db.update("clips", cid, status=m[action], error=None)
+        raise HTTPException(400, "unknown action")
+    c = db.one("SELECT status, path FROM clips WHERE id=?", (cid,))
+    if not c:
+        raise HTTPException(404)
+    allowed, new = m[action]
+    if c["status"] not in allowed:
+        raise HTTPException(409, f"cannot {action} a clip that is {c['status']}")
+    if new == "approved" and not c["path"]:
+        raise HTTPException(409, "clip has no video file")
+    db.update("clips", cid, status=new, error=None)
 
 
 @app.patch("/api/clips/{cid}")
@@ -121,6 +163,12 @@ def pause(on: int):
 
 @app.post("/api/settings")
 def set_settings(s: Settings):
+    if s.engine is not None and s.engine not in ("builtin", "claude"):
+        raise HTTPException(400, "engine must be builtin or claude")
+    if s.privacy is not None and s.privacy not in ("private", "unlisted", "public"):
+        raise HTTPException(400, "privacy must be private, unlisted or public")
+    if s.daily_upload_limit is not None and not 0 <= s.daily_upload_limit <= 100:
+        raise HTTPException(400, "daily_upload_limit must be 0-100")
     for k, v in s.model_dump().items():
         if v is not None:
             db.run("INSERT OR REPLACE INTO settings VALUES(?,?)", (k, str(int(v)) if isinstance(v, bool) else str(v)))

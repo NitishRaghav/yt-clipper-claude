@@ -1,8 +1,8 @@
-import sqlite3, threading, time
+import os, sqlite3, threading, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA = ROOT / "data"
+DATA = Path(os.environ.get("CLIPPER_DATA") or ROOT / "data")
 DATA.mkdir(exist_ok=True)
 DB_PATH = DATA / "clipper.db"
 _lock = threading.RLock()
@@ -27,7 +27,18 @@ CREATE TABLE IF NOT EXISTS logs(
 );
 """
 DEFAULTS = {"auto_upload": "0", "daily_upload_limit": "6", "privacy": "private",
-            "credit_source": "1", "claude_model": ""}
+            "credit_source": "1", "claude_model": "",
+            # "claude": a Claude Code session runs each job with openshorts + clipper tools.
+            # "builtin": the original fixed pipeline (yt-dlp captions -> claude -p -> ffmpeg).
+            "engine": "builtin"}
+
+# columns added after the first release; applied idempotently on startup
+MIGRATIONS = [
+    "ALTER TABLE sources ADD COLUMN rights_confirmed INTEGER DEFAULT 0",
+    "ALTER TABLE sources ADD COLUMN notes TEXT",
+    "ALTER TABLE sources ADD COLUMN session_log TEXT",
+    "ALTER TABLE clips ADD COLUMN origin TEXT",
+]
 
 
 def conn():
@@ -39,6 +50,11 @@ def conn():
 _c = conn()
 with _lock:
     _c.executescript(SCHEMA)
+    for m in MIGRATIONS:
+        try:
+            _c.execute(m)
+        except sqlite3.OperationalError:
+            pass  # column already exists
     for k, v in DEFAULTS.items():
         _c.execute("INSERT OR IGNORE INTO settings VALUES(?,?)", (k, v))
     _c.commit()

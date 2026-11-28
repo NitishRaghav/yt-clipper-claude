@@ -1,11 +1,10 @@
 """Source -> download -> transcript -> Claude picks clips -> ffmpeg cuts."""
 import json, re, subprocess, shutil, time
 from pathlib import Path
-from . import db
+from . import db, claude_cli
 
 MEDIA = db.DATA / "media"
 MEDIA.mkdir(exist_ok=True)
-CLAUDE = shutil.which("claude") or "/opt/homebrew/bin/claude"
 YTDLP = shutil.which("yt-dlp") or "/opt/homebrew/bin/yt-dlp"
 FFMPEG = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
 
@@ -25,7 +24,9 @@ def sh(cmd, source_id=None, timeout=None, on_line=None):
 
 def set_stage(sid, stage, progress=0.0, **kw):
     db.update("sources", sid, stage=stage, progress=progress, **kw)
-    db.log(sid, f"stage -> {stage}")
+    db.log(sid, {"downloading": "Downloading the video", "transcribing": "Reading captions",
+                 "analyzing": "Claude is picking moments", "cutting": "Cutting clips",
+                 "done": "Finished"}.get(stage, stage))
 
 
 def download(src):
@@ -97,14 +98,12 @@ Reply with ONLY a JSON array, no prose, no code fences. Each item:
 
 TRANSCRIPT:
 {text}"""
-    cmd = [CLAUDE, "-p", "--output-format", "json", "--allowedTools", ""]
-    model = db.setting("claude_model")
-    if model:
-        cmd += ["--model", model]
-    r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=900)
-    if r.returncode != 0:
-        raise RuntimeError("claude failed: " + (r.stderr or r.stdout)[-500:])
-    result = json.loads(r.stdout).get("result", "")
+    result, _ = claude_cli.run(prompt, model=db.setting("claude_model"), allowed_tools=[])
+    return parse_clip_json(result)
+
+
+def parse_clip_json(result):
+    """Pull the JSON array of clips out of Claude's reply (tolerates prose or code fences)."""
     m = re.search(r"\[.*\]", result, re.S)
     if not m:
         raise RuntimeError("Claude returned no JSON: " + result[:300])

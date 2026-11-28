@@ -7,3 +7,6 @@ __pycache__/
 client_secret*.json
 token.json
 .DS_Store
+.pytest_cache/
+vendor/openshorts/
+.claude/settings.local.json

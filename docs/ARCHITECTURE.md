@@ -19,6 +19,13 @@ Browser ──HTTP──▶ FastAPI (app/main.py) ──▶ SQLite (app/db.py)
 | `app/youtube.py` | OAuth token handling and resumable upload; `python -m app.youtube auth` |
 | `app/db.py` | SQLite schema, helpers, settings defaults |
 | `app/static/index.html` | the whole dashboard (vanilla JS, polls `/api/state` every 3 s) |
+| `app/claude_cli.py` | runs `claude -p` with API-key variables removed (subscription only) |
+| `app/bridge.py` | OpenAI-compatible `/llm/v1/chat/completions` backed by `claude -p` |
+| `app/clipper_tools.py`, `app/clipper_mcp.py` | job/clip/upload tools with guardrails, served over stdio MCP |
+| `app/dispatcher.py` | starts one Claude Code session per job and per upload batch |
+| `.claude/skills/clip-job`, `.claude/skills/upload-clips` | instructions those sessions follow |
+
+The Claude Code engine is described in [CLAUDE_ENGINE.md](CLAUDE_ENGINE.md).
 | `run.sh`, `com.clipper.dashboard.plist` | start script and launchd service |
 
 ## Job lifecycle

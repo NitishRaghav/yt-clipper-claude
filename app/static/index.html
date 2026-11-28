@@ -1,99 +1,326 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Clipper Dashboard</title>
+<title>Clipper</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#fafafa;--card:#fff;--fg:#1a1a1a;--mut:#6b7280;--bd:#e5e7eb;--ac:#2563eb;--ok:#16a34a;--bad:#dc2626;--warn:#d97706}
-@media(prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#181b21;--fg:#e8e8e8;--mut:#9aa0aa;--bd:#2a2f38;--ac:#60a5fa;--ok:#4ade80;--bad:#f87171;--warn:#fbbf24}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 -apple-system,system-ui,sans-serif}
-main{max-width:1200px;margin:0 auto;padding:16px}
-h1{font-size:20px;margin:0}h2{font-size:15px;margin:24px 0 8px}
-header{display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between}
-.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-input,select,button,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--bd);border-radius:6px;padding:6px 10px}
-input[type=text]{flex:1;min-width:240px}
-button{cursor:pointer}button.p{background:var(--ac);color:#fff;border-color:var(--ac)}button.d{color:var(--bad)}
-.tag{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;border:1px solid var(--bd);color:var(--mut)}
-.tag.ok{color:var(--ok)}.tag.bad{color:var(--bad)}.tag.warn{color:var(--warn)}.tag.run{color:var(--ac)}
-.bar{height:6px;background:var(--bd);border-radius:3px;overflow:hidden;min-width:120px}.bar i{display:block;height:100%;background:var(--ac)}
-table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid var(--bd);vertical-align:top}th{color:var(--mut);font-weight:500;font-size:12px}
-.clips{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
-video{width:100%;max-height:340px;background:#000;border-radius:6px}
-.mut{color:var(--mut)}.err{color:var(--bad);font-size:12px;word-break:break-word}
-textarea{width:100%;resize:vertical}pre{margin:0;font-size:12px;white-space:pre-wrap;color:var(--mut);max-height:200px;overflow:auto}
-@media(max-width:700px){.hide-s{display:none}}
-</style></head><body><main>
-<header><h1>YouTube Clipper</h1>
-<div class="row" id="top"></div></header>
+:root{
+  --paper:#EDF0F3; --sheet:#F8FAFB; --ink:#16233B; --slate:#5A6779; --rule:#D3D9E0;
+  --signal:#C97A0A; --signal-wash:#FBF1E1; --ok:#2E7D4F; --err:#B3261E; --err-wash:#FBE9E7;
+  --track:#DCE2E8; --track-on:#16233B; --focus:#2F6FE4;
+  --r-sm:4px; --r-lg:10px;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --paper:#0F1622; --sheet:#162030; --ink:#E4E9F0; --slate:#93A0B2; --rule:#263346;
+  --signal:#F0A63A; --signal-wash:#2A2112; --ok:#5CC08A; --err:#F2867D; --err-wash:#2C1716;
+  --track:#263346; --track-on:#C9D3E0; --focus:#7AA7FF;}}
+:root[data-theme="dark"]{
+  --paper:#0F1622; --sheet:#162030; --ink:#E4E9F0; --slate:#93A0B2; --rule:#263346;
+  --signal:#F0A63A; --signal-wash:#2A2112; --ok:#5CC08A; --err:#F2867D; --err-wash:#2C1716;
+  --track:#263346; --track-on:#C9D3E0; --focus:#7AA7FF;}
+*{box-sizing:border-box}
+html{background:var(--paper)}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:Archivo,system-ui,sans-serif;font-size:15px;line-height:1.5;font-variant-numeric:tabular-nums}
+.wrap{max-width:1180px;margin:0 auto;padding:20px 16px 64px}
+h1,h2{font-stretch:112%;letter-spacing:-.01em;margin:0}
+h1{font-size:22px;font-weight:800}
+h2{font-size:17px;font-weight:700}
+p{margin:0}
+.muted{color:var(--slate)}
+.small{font-size:13px}
+a{color:inherit;text-underline-offset:3px}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+input,select,textarea,button{font:inherit;color:inherit}
+input[type=text],input[type=url],input[type=number],select,textarea{background:var(--sheet);border:1px solid var(--rule);border-radius:var(--r-sm);padding:8px 10px;min-width:0}
+textarea{width:100%;resize:vertical}
+button{cursor:pointer;border:1px solid var(--rule);background:var(--sheet);border-radius:var(--r-sm);padding:8px 14px;font-weight:600}
+button:hover{border-color:var(--slate)}
+button.primary{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+button.approve{background:var(--signal);border-color:var(--signal);color:#1b1200}
+button.quiet{background:none;border-color:transparent;color:var(--slate);padding:6px 8px}
+button.quiet:hover{color:var(--ink)}
+button:disabled{opacity:.5;cursor:not-allowed}
+label.check{display:inline-flex;gap:8px;align-items:center;cursor:pointer}
 
-<h2>Add source</h2>
-<form class="card row" id="add">
-  <input type="text" id="url" placeholder="YouTube video or livestream URL" required>
-  <label><input type="checkbox" id="vert" checked> 9:16 Shorts crop</label>
-  <label>Max clips <input type="number" id="max" value="5" min="1" max="15" style="width:64px"></label>
-  <button class="p">Add</button>
+/* top bar */
+header{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;padding-bottom:16px;border-bottom:1px solid var(--rule)}
+.status{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;font-size:13px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--slate);margin-right:6px;vertical-align:1px}
+.dot.ok{background:var(--ok)}.dot.err{background:var(--err)}.dot.warn{background:var(--signal)}
+
+/* add form */
+.add{margin:20px 0 28px;display:grid;gap:10px}
+.add .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.add input[type=url]{flex:1 1 320px;font-size:16px;padding:11px 12px}
+.add details summary{cursor:pointer;color:var(--slate);font-size:13px;width:max-content}
+.add .more{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-top:10px}
+.add .more textarea{flex:1 1 100%}
+.formerr{color:var(--err);font-size:13px;min-height:1em}
+
+/* review strip: the one bold element */
+.review{background:var(--signal-wash);border:1px solid color-mix(in srgb,var(--signal) 35%,transparent);border-radius:var(--r-lg);padding:16px;margin-bottom:32px}
+.review-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:12px}
+.review-head h2 .n{color:var(--signal)}
+.strip{display:flex;gap:14px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x mandatory}
+.frame{flex:0 0 232px;scroll-snap-align:start;display:flex;flex-direction:column;gap:8px}
+.frame video{width:232px;aspect-ratio:9/16;object-fit:cover;background:#000;border-radius:var(--r-sm);display:block}
+.frame .meta{display:flex;justify-content:space-between;font-size:12px;color:var(--slate)}
+.frame input[type=text]{width:100%;font-weight:600}
+.frame textarea{font-size:13px}
+.frame .why{font-size:12px;color:var(--slate)}
+.frame .acts{display:flex;gap:8px}.frame .acts .approve{flex:1}
+.empty{padding:6px 0;color:var(--slate)}
+
+/* jobs + activity */
+.cols{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:32px}
+@media (max-width:860px){.cols{grid-template-columns:1fr}}
+.section-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}
+.job{padding:14px 0;border-top:1px solid var(--rule)}
+.job:last-child{border-bottom:1px solid var(--rule)}
+.job-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.job-title{font-weight:600;overflow-wrap:anywhere}
+.job-url{font-size:12px;color:var(--slate);overflow-wrap:anywhere}
+.job-acts{display:flex;gap:4px;flex-shrink:0}
+.track{display:grid;grid-template-columns:repeat(5,1fr);gap:3px;margin:10px 0 4px}
+.track span{height:5px;border-radius:2px;background:var(--track)}
+.track span.on{background:var(--track-on)}
+.track span.now{background:linear-gradient(90deg,var(--track-on) var(--p,0%),var(--track) var(--p,0%))}
+.track.failed span.on,.track.failed span.now{background:var(--err)}
+.track-labels{display:grid;grid-template-columns:repeat(5,1fr);font-size:11px;color:var(--slate)}
+.job-err{margin-top:8px;font-size:13px;color:var(--err);background:var(--err-wash);border-radius:var(--r-sm);padding:8px 10px;overflow-wrap:anywhere}
+.rights{margin-top:8px;font-size:13px}
+.log{font-size:12.5px;max-height:420px;overflow:auto;border-top:1px solid var(--rule)}
+.log div{padding:6px 0;border-bottom:1px solid var(--rule);display:grid;grid-template-columns:62px 1fr;gap:8px;overflow-wrap:anywhere}
+.log time{color:var(--slate)}
+
+/* library */
+.library{margin-top:36px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;color:var(--slate);font-size:13px}
+td.st{white-space:nowrap}
+.st-published{color:var(--ok)}.st-failed{color:var(--err)}.st-approved,.st-uploading{color:var(--signal)}.st-rejected{color:var(--slate)}
+@media (max-width:640px){.hide-s{display:none}}
+
+/* settings */
+.settings{margin-top:36px;border-top:1px solid var(--rule);padding-top:14px}
+.settings summary{cursor:pointer;font-weight:700;font-stretch:112%}
+.settings .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px 28px;margin-top:14px}
+.settings .field{display:grid;gap:4px}
+.settings .hint{font-size:12px;color:var(--slate)}
+
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:var(--r-sm);font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:calc(100% - 32px)}
+.toast.show{opacity:1}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style></head>
+<body><div class="wrap">
+
+<header>
+  <h1>Clipper</h1>
+  <div class="status" id="status" aria-live="polite"></div>
+</header>
+
+<form class="add" id="add" novalidate>
+  <div class="row">
+    <input type="url" id="url" placeholder="Paste a YouTube video or livestream link" aria-label="YouTube link" required>
+    <label class="check"><input type="checkbox" id="rights"> I own this or have permission to reuse it</label>
+    <button class="primary" type="submit">Add to queue</button>
+  </div>
+  <details>
+    <summary>Clip options</summary>
+    <div class="more">
+      <label class="check"><input type="checkbox" id="vert" checked> Vertical 9:16 for Shorts</label>
+      <label>Up to <input type="number" id="max" value="5" min="1" max="15" style="width:64px" aria-label="Maximum clips"> clips</label>
+      <textarea id="notes" rows="2" placeholder="What should Claude look for? For example: funny moments only, skip the intro"></textarea>
+    </div>
+  </details>
+  <p class="formerr" id="formerr" role="alert"></p>
 </form>
 
-<h2>Sources</h2>
-<div class="card" style="overflow-x:auto"><table><thead><tr><th>Video</th><th>Stage</th><th>Progress</th><th class="hide-s">Clips</th><th></th></tr></thead><tbody id="sources"></tbody></table></div>
+<section class="review" aria-labelledby="rh">
+  <div class="review-head">
+    <h2 id="rh">Waiting for your review <span class="n" id="rcount"></span></h2>
+    <span class="muted small">Approved clips upload in order, within today's limit</span>
+  </div>
+  <div class="strip" id="strip"></div>
+</section>
 
-<h2>Clips <span class="mut" id="clipcount"></span></h2>
-<div class="clips" id="clips"></div>
+<div class="cols">
+  <section aria-labelledby="jh">
+    <div class="section-head"><h2 id="jh">Jobs</h2><span class="muted small" id="engine-note"></span></div>
+    <div id="jobs"></div>
+  </section>
+  <section aria-labelledby="ah">
+    <div class="section-head"><h2 id="ah">Activity</h2></div>
+    <div class="log" id="log"></div>
+  </section>
+</div>
 
-<h2>Settings</h2>
-<div class="card row" id="settings"></div>
+<section class="library" aria-labelledby="lh">
+  <div class="section-head"><h2 id="lh">All clips</h2></div>
+  <div style="overflow-x:auto"><table><thead><tr><th>Clip</th><th>Status</th><th class="hide-s">Length</th><th></th></tr></thead><tbody id="lib"></tbody></table></div>
+</section>
 
-<h2>Activity log</h2>
-<div class="card"><pre id="logs"></pre></div>
-</main>
+<details class="settings" id="settings-box">
+  <summary>Settings</summary>
+  <div class="grid" id="settings"></div>
+</details>
+
+</div>
+<div class="toast" id="toast" role="status"></div>
 <script>
-const $=s=>document.querySelector(s);
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const api=(m,u,b)=>fetch(u,{method:m,headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined}).then(r=>r.ok?r.json().catch(()=>({})):r.text().then(t=>{throw new Error(t)}));
-const cls=s=>({done:'ok',published:'ok',failed:'bad',rejected:'bad',pending_approval:'warn'}[s]||'run');
-let editing=false, last='';
-async function load(){
-  if(editing)return;
-  const d=await api('GET','/api/state');
-  const sig=JSON.stringify(d); if(sig===last)return; last=sig;
-  const S=d.settings;
-  $('#top').innerHTML=`
-    <span class="tag ${d.youtube_authorized?'ok':'bad'}">YouTube ${d.youtube_authorized?'connected':'not connected'}</span>
-    <span class="tag">Uploads today ${d.uploads_today}/${esc(S.daily_upload_limit)}</span>
-    <button onclick="api('POST','/api/pause/${d.paused?0:1}').then(load)">${d.paused?'▶ Resume worker':'⏸ Pause worker'}</button>`;
-  if(!d.youtube_authorized)$('#top').innerHTML+=`<span class="mut">${d.client_secret_present?'Run: .venv/bin/python -m app.youtube auth':'Put client_secret.json in data/ then run the auth command (see README)'}</span>`;
-  const cnt={};d.clips.forEach(c=>cnt[c.source_id]=(cnt[c.source_id]||0)+1);
-  $('#sources').innerHTML=d.sources.map(s=>`<tr>
-    <td><b>${esc(s.title||s.url)}</b><div class="mut" style="font-size:12px">${esc(s.kind)} · ${esc(s.url)}</div>${s.error?`<div class="err">${esc(s.error)}</div>`:''}</td>
-    <td><span class="tag ${cls(s.stage)}">${esc(s.stage)}</span></td>
-    <td><div class="bar"><i style="width:${Math.round(s.progress*100)}%"></i></div></td>
-    <td class="hide-s">${cnt[s.id]||0}</td>
-    <td class="row">${s.stage==='failed'?`<button onclick="act('POST','/api/sources/${s.id}/retry')">Retry</button>`:''}<button class="d" onclick="confirm('Remove source and unpublished clips?')&&act('DELETE','/api/sources/${s.id}')">✕</button></td></tr>`).join('')||'<tr><td colspan=5 class="mut">No sources yet.</td></tr>';
-  const title=Object.fromEntries(d.sources.map(s=>[s.id,s.title]));
-  $('#clipcount').textContent=`(${d.clips.length})`;
-  $('#clips').innerHTML=d.clips.map(c=>`<div class="card">
-    ${c.path?`<video controls preload="none" src="/media/clip/${c.id}#t=0.1"></video>`:'<div class="mut">cutting…</div>'}
-    <div class="row" style="justify-content:space-between;margin:6px 0"><span class="tag ${cls(c.status)}">${esc(c.status)}</span><span class="mut">${Math.round(c.end-c.start)}s</span></div>
-    <input type="text" style="width:100%" value="${esc(c.title)}" onfocus="editing=true" onblur="editing=false;edit(${c.id},{title:this.value})">
-    <textarea rows="3" onfocus="editing=true" onblur="editing=false;edit(${c.id},{description:this.value})">${esc(c.description)}</textarea>
-    <div class="mut" style="font-size:12px">${esc(c.reason)}</div>
-    ${c.error?`<div class="err">${esc(c.error)}</div>`:''}
-    <div class="row" style="margin-top:6px">
-      ${c.status==='pending_approval'?`<button class="p" onclick="act('POST','/api/clips/${c.id}/approve')">Approve & upload</button><button class="d" onclick="act('POST','/api/clips/${c.id}/reject')">Reject</button>`:''}
-      ${c.status==='failed'&&c.path?`<button onclick="act('POST','/api/clips/${c.id}/retry')">Retry upload</button>`:''}
-      ${c.video_id?`<a href="https://youtu.be/${esc(c.video_id)}" target="_blank">Open on YouTube ↗</a>`:''}
-    </div></div>`).join('')||'<div class="mut">No clips yet.</div>';
-  $('#settings').innerHTML=`
-    <label><input type="checkbox" ${S.auto_upload==='1'?'checked':''} onchange="set({auto_upload:this.checked})"> Auto-upload (skip approval)</label>
-    <label>Privacy <select onchange="set({privacy:this.value})">${['private','unlisted','public'].map(p=>`<option ${S.privacy===p?'selected':''}>${p}</option>`).join('')}</select></label>
-    <label>Daily limit <input type="number" min="1" style="width:64px" value="${esc(S.daily_upload_limit)}" onchange="set({daily_upload_limit:+this.value})"></label>
-    <label><input type="checkbox" ${S.credit_source==='1'?'checked':''} onchange="set({credit_source:this.checked})"> Credit source URL in description</label>
-    <label>Claude model <input type="text" style="min-width:140px" placeholder="default" value="${esc(S.claude_model)}" onchange="set({claude_model:this.value})"></label>`;
-  $('#logs').textContent=d.logs.map(l=>`${new Date(l.ts*1000).toLocaleTimeString()}  #${l.source_id??'-'}  ${l.msg}`).join('\n');
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function api(method, url, body){
+  const r = await fetch(url, {method, headers:{'Content-Type':'application/json'}, body: body ? JSON.stringify(body) : undefined});
+  if(!r.ok){ let m = await r.text(); try{ m = JSON.parse(m).detail || m }catch{}; throw new Error(m) }
+  return r.json().catch(() => ({}));
 }
-const act=(m,u)=>api(m,u).then(()=>{last='';load()}).catch(e=>alert(e.message));
-const edit=(id,b)=>api('PATCH','/api/clips/'+id,b).then(()=>{last=''});
-const set=b=>api('POST','/api/settings',b).then(()=>{last='';load()});
-$('#add').onsubmit=e=>{e.preventDefault();api('POST','/api/sources',{url:$('#url').value,vertical:$('#vert').checked,max_clips:+$('#max').value}).then(()=>{$('#url').value='';last='';load()})};
-load();setInterval(load,3000);
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toast.h); toast.h=setTimeout(()=>t.classList.remove('show'),2600) }
+
+const STEPS = ['Download','Transcribe','Pick moments','Cut and edit','Done'];
+const STEP_OF = {queued:-1, claude_running:0, downloading:0, transcribing:1, analyzing:2, cutting:3, editing:3, reviewing:3, done:4, failed:-2};
+const STAGE_TEXT = {queued:'Queued', claude_running:'Claude is starting', downloading:'Downloading', transcribing:'Transcribing',
+  analyzing:'Picking moments', cutting:'Cutting clips', editing:'Editing clips', reviewing:'Reviewing clips', done:'Done', failed:'Failed'};
+const CLIP_TEXT = {cutting:'Cutting', pending_approval:'Needs review', approved:'Approved, waiting to upload', uploading:'Uploading',
+  published:'Published', rejected:'Rejected', failed:'Failed'};
+const secs = c => c.end != null && c.start != null ? Math.round(c.end - c.start) + ' s' : '';
+
+let editing = false, lastSig = '';
+
+function track(s){
+  const i = STEP_OF[s.stage] ?? -1, failed = s.stage === 'failed';
+  const spans = STEPS.map((_, k) => {
+    if (s.stage === 'done' || k < i) return '<span class="on"></span>';
+    if (k === i) return `<span class="now" style="--p:${Math.round((s.progress||0)*100)}%"></span>`;
+    return '<span></span>';
+  }).join('');
+  return `<div class="track${failed?' failed':''}" role="img" aria-label="${esc(STAGE_TEXT[s.stage]||s.stage)}">${spans}</div>
+          <div class="track-labels">${STEPS.map(x=>`<span>${x}</span>`).join('')}</div>`;
+}
+
+function render(d){
+  const S = d.settings, claude = S.engine === 'claude';
+  const limit = +S.daily_upload_limit;
+  $('#status').innerHTML = `
+    <span><span class="dot ${d.youtube_authorized?'ok':'err'}"></span>YouTube ${d.youtube_authorized?'connected':'not connected'}</span>
+    <span><span class="dot ${d.uploads_today>=limit?'warn':''}"></span>${d.uploads_today} of ${limit} uploads today</span>
+    <span><span class="dot ${claude && !d.openshorts_available?'err':'ok'}"></span>${claude?'Claude Code runs each job':'Built-in pipeline'}</span>
+    <button class="quiet" data-act="pause" data-v="${d.paused?0:1}">${d.paused?'Resume work':'Pause work'}</button>`;
+  $('#engine-note').textContent = claude && !d.openshorts_available ? 'openshorts is not installed, so Claude jobs will fail' : '';
+
+  const review = d.clips.filter(c => c.status === 'pending_approval');
+  $('#rcount').textContent = review.length ? `(${review.length})` : '';
+  $('#strip').innerHTML = review.map(c => `
+    <article class="frame" aria-label="${esc(c.title)}">
+      <video controls preload="metadata" src="/media/clip/${c.id}#t=0.1"></video>
+      <div class="meta"><span>${esc((d.sources.find(s=>s.id===c.source_id)||{}).title||'')}</span><span>${secs(c)}</span></div>
+      <input type="text" value="${esc(c.title)}" aria-label="Title" data-edit="title" data-id="${c.id}" maxlength="100">
+      <textarea rows="3" aria-label="Description" data-edit="description" data-id="${c.id}">${esc(c.description)}</textarea>
+      ${c.reason?`<p class="why">${esc(c.reason)}</p>`:''}
+      <div class="acts"><button class="approve" data-act="clip" data-a="approve" data-id="${c.id}">Approve</button>
+        <button data-act="clip" data-a="reject" data-id="${c.id}">Reject</button></div>
+    </article>`).join('') || `<p class="empty">Nothing to review. New clips appear here when a job finishes.</p>`;
+
+  $('#jobs').innerHTML = d.sources.map(s => {
+    const n = d.clips.filter(c => c.source_id === s.id).length;
+    return `<div class="job">
+      <div class="job-top"><div><div class="job-title">${esc(s.title || 'Untitled video')}</div><div class="job-url">${esc(s.url)}</div></div>
+        <div class="job-acts">${s.stage==='failed'?`<button data-act="retry" data-id="${s.id}">Retry</button>`:''}
+          <button class="quiet" data-act="delete" data-id="${s.id}" aria-label="Remove job">Remove</button></div></div>
+      ${track(s)}
+      <p class="small muted">${esc(STAGE_TEXT[s.stage]||s.stage)}${n?`, ${n} clip${n>1?'s':''}`:''}${s.notes?`. Notes: ${esc(s.notes)}`:''}</p>
+      ${s.error?`<div class="job-err">${esc(s.error)}</div>`:''}
+      ${!s.rights_confirmed && claude && ['queued','failed'].includes(s.stage)?`<label class="check rights"><input type="checkbox" data-act="rights" data-id="${s.id}"> I own this or have permission to reuse it</label>`:''}
+    </div>`}).join('') || `<p class="empty">No jobs yet. Paste a link above to start one.</p>`;
+
+  const short = m => m.length > 220 ? m.slice(0, 220) + '…' : m;
+  $('#log').innerHTML = d.logs.map(l => `<div title="${esc(l.msg)}"><time>${new Date(l.ts*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</time><span>${l.source_id?`Job ${l.source_id}: `:''}${esc(short(l.msg))}</span></div>`).join('')
+    || '<p class="empty small">Quiet so far.</p>';
+
+  const rest = d.clips.filter(c => c.status !== 'pending_approval');
+  $('#lib').innerHTML = rest.map(c => `<tr>
+      <td>${esc(c.title)}${c.error?`<div class="small" style="color:var(--err)">${esc(c.error)}</div>`:''}</td>
+      <td class="st st-${c.status}">${esc(CLIP_TEXT[c.status]||c.status)}</td>
+      <td class="hide-s">${secs(c)}</td>
+      <td>${c.video_id?`<a href="https://youtu.be/${esc(c.video_id)}" target="_blank" rel="noopener">Open on YouTube</a>`:''}
+          ${c.status==='failed'&&c.path?`<button data-act="clip" data-a="retry" data-id="${c.id}">Retry upload</button>`:''}
+          ${c.status==='rejected'?`<button class="quiet" data-act="clip" data-a="approve" data-id="${c.id}">Approve after all</button>`:''}</td></tr>`).join('')
+    || `<tr><td colspan="4" class="empty">Approved, published and rejected clips are listed here.</td></tr>`;
+
+  if (!document.activeElement || !$('#settings').contains(document.activeElement)) {
+    $('#settings').innerHTML = `
+      <div class="field"><label for="s-engine">Who runs each job</label>
+        <select id="s-engine" data-set="engine"><option value="builtin" ${!claude?'selected':''}>Built-in pipeline (captions, Claude picks, ffmpeg cuts)</option>
+        <option value="claude" ${claude?'selected':''}>Claude Code session with openshorts</option></select>
+        <span class="hint">Both use your Claude subscription, never an API key.</span></div>
+      <div class="field"><label class="check"><input type="checkbox" data-set="auto_upload" ${S.auto_upload==='1'?'checked':''}> Upload without asking me</label>
+        <span class="hint">Off means every clip waits in the review strip.</span></div>
+      <div class="field"><label for="s-priv">YouTube privacy</label>
+        <select id="s-priv" data-set="privacy">${['private','unlisted','public'].map(p=>`<option ${S.privacy===p?'selected':''}>${p}</option>`).join('')}</select>
+        <span class="hint">Unaudited Google projects upload as private regardless.</span></div>
+      <div class="field"><label for="s-lim">Uploads per day</label>
+        <input id="s-lim" type="number" min="0" max="100" value="${esc(S.daily_upload_limit)}" data-set="daily_upload_limit">
+        <span class="hint">The free YouTube quota allows about 6.</span></div>
+      <div class="field"><label class="check"><input type="checkbox" data-set="credit_source" ${S.credit_source==='1'?'checked':''}> Credit the source link in descriptions</label></div>
+      <div class="field"><label for="s-model">Claude model</label>
+        <input id="s-model" type="text" placeholder="Default" value="${esc(S.claude_model)}" data-set="claude_model">
+        <span class="hint">For example sonnet or opus. Smaller models use less of your plan.</span></div>`;
+  }
+}
+
+async function load(){
+  if (editing) return;
+  try {
+    const d = await api('GET', '/api/state');
+    const sig = JSON.stringify(d);
+    if (sig !== lastSig) { lastSig = sig; render(d) }
+  } catch (e) { $('#status').innerHTML = `<span><span class="dot err"></span>Can't reach the Mac mini: ${esc(e.message)}</span>` }
+}
+const refresh = () => { lastSig = ''; return load() };
+
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-act]'); if (!b || b.type === 'checkbox') return;
+  const id = b.dataset.id;
+  try {
+    if (b.dataset.act === 'clip') { await api('POST', `/api/clips/${id}/${b.dataset.a}`);
+      toast({approve:'Approved. It will upload in order.', reject:'Rejected.', retry:'Queued for upload again.'}[b.dataset.a]) }
+    if (b.dataset.act === 'retry') { await api('POST', `/api/sources/${id}/retry`); toast('Job queued again.') }
+    if (b.dataset.act === 'delete') { if (!confirm('Remove this job and its unpublished clips?')) return;
+      await api('DELETE', `/api/sources/${id}`); toast('Job removed.') }
+    if (b.dataset.act === 'pause') { await api('POST', `/api/pause/${b.dataset.v}`); toast(b.dataset.v==='1'?'Paused. Running work finishes first.':'Resumed.') }
+    refresh();
+  } catch (err) { toast(err.message) }
+});
+document.addEventListener('change', async e => {
+  const t = e.target;
+  try {
+    if (t.dataset.act === 'rights') { await api('POST', `/api/sources/${t.dataset.id}/rights/${t.checked?1:0}`); toast('Rights confirmed. Retry the job to run it.'); return refresh() }
+    if (t.dataset.set) {
+      const v = t.type === 'checkbox' ? t.checked : t.type === 'number' ? +t.value : t.value;
+      await api('POST', '/api/settings', {[t.dataset.set]: v}); toast('Saved.'); return refresh();
+    }
+  } catch (err) { toast(err.message); refresh() }
+});
+document.addEventListener('focusin', e => { if (e.target.dataset.edit) editing = true });
+document.addEventListener('focusout', async e => {
+  const t = e.target; if (!t.dataset.edit) return;
+  editing = false;
+  try { await api('PATCH', `/api/clips/${t.dataset.id}`, {[t.dataset.edit]: t.value}) } catch (err) { toast(err.message) }
+});
+
+$('#add').addEventListener('submit', async e => {
+  e.preventDefault();
+  const url = $('#url').value.trim(), err = $('#formerr');
+  err.textContent = '';
+  if (!/^https?:\/\//.test(url)) { err.textContent = 'Paste a full link that starts with https://'; return $('#url').focus() }
+  try {
+    await api('POST', '/api/sources', {url, rights_confirmed: $('#rights').checked, vertical: $('#vert').checked,
+                                        max_clips: +$('#max').value, notes: $('#notes').value});
+    $('#url').value = ''; $('#notes').value = ''; $('#rights').checked = false;
+    toast('Added to the queue.'); refresh();
+  } catch (e2) { err.textContent = e2.message }
+});
+
+load(); setInterval(load, 3000);
 </script></body></html>
